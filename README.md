@@ -28,6 +28,8 @@ Built with **Flutter 3.47**, **Dart 3.13**, **Drift (SQLite)**, and **Riverpod**
 12. [Security & Privacy Hardening](#security--privacy-hardening)
 13. [Automated Verification & Test Suite](#automated-verification--test-suite)
 14. [Known Limitations & Production Roadmap](#known-limitations--production-roadmap)
+15. [Legal Disclaimer & Limitation of Liability](#legal-disclaimer--limitation-of-liability)
+16. [License](#license)
 
 ---
 
@@ -377,3 +379,28 @@ This starter kit is intentionally scoped to provide a clear, robust, and extensi
 3. **Delta Sync Pagination & Cursors**: The current `RemoteApiClient.fetchTasks({DateTime? since})` uses a single timestamp parameter. For applications synchronizing large datasets with thousands of remote changes, implement cursor-based pagination or chunked delta queries.
 4. **Database Schema Migrations**: The database currently operates on `schemaVersion = 1`. To evolve the schema in production applications, follow Drift's schema dump mechanism (`drift_dev make-migrations`) and test each version migration using Drift's `stepByStep` migration testing utility.
 5. **CRDTs (Conflict-Free Replicated Data Types)**: For collaborative multi-user real-time document editing, consider Automerge or Yjs bindings in place of revision-based last-write-wins.
+
+---
+
+## 15. ⚖️ Legal Disclaimer & Limitation of Liability
+
+### 1. "AS IS" and Express Warranty Disclaimer
+This software, documentation, sample application, database schemas, and synchronization architecture are provided on an **"AS IS"** and **"AS AVAILABLE"** basis, **WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND**, either express, implied, statutory, or otherwise. To the maximum extent permitted by applicable law, the author, copyright holders, and contributors expressly disclaim all warranties, including but not limited to implied warranties of merchantability, fitness for a particular purpose, title, quiet enjoyment, and non-infringement.
+
+### 2. Architectural Starter Kit & Data Synchronization Notice
+- **Reference Architecture Scope:** This repository is an educational and architectural starter template. It demonstrates patterns for local SQLite storage (via Drift), mutation queueing, optimistic UI updates, exponential backoff, and conflict resolution (server-wins, client-wins, manual).
+- **Data Loss & Conflict Resolution Risks:** Distributed offline synchronization is subject to edge conditions, network partitions, split-brain scenarios, and clock skew. Last-write-wins and revision-based conflict resolution may overwrite concurrent edits or discard un-synced local mutations under certain failure conditions.
+- **No Guarantee of Zero Data Loss:** The author and contributors do not warrant that data stored or synchronized using this starter kit will never be lost, corrupted, overwritten, or delayed. Developers must evaluate and test conflict resolution strategies against their specific domain integrity rules.
+- **Unencrypted Local Storage:** By default, the SQLite database utilizes standard Drift file storage without database-level encryption. Applications processing sensitive, protected health (HIPAA), or financial data must integrate database encryption (such as SQLCipher) and secure platform key storage (e.g. Flutter Secure Storage / KeyStore / Keychain).
+
+### 3. Limitation of Liability
+To the maximum extent permitted by applicable law, **IN NO EVENT SHALL THE AUTHOR, COPYRIGHT HOLDERS, OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE, OR CONSEQUENTIAL DAMAGES** (including, but not limited to, loss of use, data, revenue, profits, business, or goodwill; data loss or corruption; sync failures; application crashes; or procurement of substitute goods or services), however caused and on any theory of liability, whether in contract, strict liability, tort (including negligence or otherwise), or statute, arising in any way out of the use, reproduction, modification, distribution, or reliance upon this software, even if advised of the possibility of such damages.
+
+### 4. Third-Party Trademarks & Non-Affiliation
+All product names, logos, brands, and registered trademarks mentioned within this project (including Flutter, Google, Dart, SQLite, Drift, and Riverpod) are the property of their respective owners. Mention of these entities does not imply endorsement, sponsorship, or affiliation with the author.
+
+---
+
+## 16. 📄 License
+
+This project is open-source software licensed under the [MIT License](LICENSE).
