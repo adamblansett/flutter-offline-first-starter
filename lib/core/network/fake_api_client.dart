@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter_offline_first_starter/core/errors/failures.dart';
 import 'package:flutter_offline_first_starter/core/network/api_client.dart';
 import 'package:flutter_offline_first_starter/features/tasks/infrastructure/dto/task_dto.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/batch_sync.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/delta_sync.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/sync_operation.dart';
 
 /// Deterministic, in-memory fake implementation of [RemoteApiClient] for development,
 /// UI demonstrations, and automated testing without real network services.
@@ -211,5 +214,140 @@ class FakeRemoteApiClient implements RemoteApiClient {
       throw NotFoundFailure('Task with id $id was not found on remote server.');
     }
     return task;
+  }
+
+  @override
+  Future<BatchSyncResponse> syncBatch(BatchSyncRequest request) async {
+    await _simulateTransport('POST /sync/batch');
+
+    final results = <BatchItemResult>[];
+
+    for (final op in request.operations) {
+      if (failingEntityIds.contains(op.entityId) || simulateServerError) {
+        results.add(
+          BatchItemResult(
+            operationId: op.id,
+            entityId: op.entityId,
+            isSuccess: false,
+            error: 'Simulated 500 error for entity ${op.entityId}',
+          ),
+        );
+        continue;
+      }
+
+      if (simulateConflict) {
+        final existing = _remoteStorage[op.entityId];
+        final conflictRev = (existing?.revision ?? op.revision ?? 1) + 1;
+        final serverPayload =
+            existing?.toJson() ??
+            {
+              'id': op.entityId,
+              'title': '${op.payload['title'] ?? 'Task'} [Server Conflict]',
+              'is_completed': true,
+              'revision': conflictRev,
+            };
+        results.add(
+          BatchItemResult(
+            operationId: op.id,
+            entityId: op.entityId,
+            isSuccess: false,
+            isConflict: true,
+            serverRevision: conflictRev,
+            conflictData: serverPayload,
+          ),
+        );
+        continue;
+      }
+
+      switch (op.operationType) {
+        case SyncOperationType.create:
+          final created = TaskDto(
+            id: op.entityId,
+            title: op.payload['title'] as String? ?? 'Created',
+            description: op.payload['description'] as String?,
+            isCompleted: op.payload['is_completed'] as bool? ?? false,
+            createdAt: op.payload['created_at'] != null
+                ? DateTime.parse(op.payload['created_at'] as String)
+                : DateTime.now().toUtc(),
+            updatedAt: DateTime.now().toUtc(),
+            revision: 1,
+          );
+          _remoteStorage[op.entityId] = created;
+          results.add(
+            BatchItemResult(
+              operationId: op.id,
+              entityId: op.entityId,
+              isSuccess: true,
+              serverRevision: 1,
+              data: created.toJson(),
+            ),
+          );
+        case SyncOperationType.update:
+          final existing = _remoteStorage[op.entityId];
+          final newRev = (existing?.revision ?? op.revision ?? 1) + 1;
+          final updated = TaskDto(
+            id: op.entityId,
+            title:
+                op.payload['title'] as String? ?? existing?.title ?? 'Updated',
+            description:
+                op.payload['description'] as String? ?? existing?.description,
+            isCompleted:
+                op.payload['is_completed'] as bool? ??
+                existing?.isCompleted ??
+                false,
+            createdAt: existing?.createdAt ?? DateTime.now().toUtc(),
+            updatedAt: DateTime.now().toUtc(),
+            revision: newRev,
+          );
+          _remoteStorage[op.entityId] = updated;
+          results.add(
+            BatchItemResult(
+              operationId: op.id,
+              entityId: op.entityId,
+              isSuccess: true,
+              serverRevision: newRev,
+              data: updated.toJson(),
+            ),
+          );
+        case SyncOperationType.delete:
+          _remoteStorage.remove(op.entityId);
+          results.add(
+            BatchItemResult(
+              operationId: op.id,
+              entityId: op.entityId,
+              isSuccess: true,
+            ),
+          );
+      }
+    }
+
+    return BatchSyncResponse(
+      batchId: request.batchId,
+      processedAt: DateTime.now().toUtc(),
+      results: results,
+    );
+  }
+
+  @override
+  Future<DeltaSyncPage> fetchDelta({
+    required String collection,
+    String? cursor,
+    int limit = 50,
+  }) async {
+    await _simulateTransport('GET /sync/changes');
+
+    final allItems = _remoteStorage.values.where((t) => !t.isDeleted).toList();
+    final startIndex = cursor != null ? int.tryParse(cursor) ?? 0 : 0;
+    final pageItems = allItems.skip(startIndex).take(limit).toList();
+    final nextIdx = startIndex + pageItems.length;
+    final hasMore = nextIdx < allItems.length;
+
+    return DeltaSyncPage(
+      collection: collection,
+      items: pageItems,
+      nextCursor: nextIdx.toString(),
+      hasMore: hasMore,
+      serverTimestamp: DateTime.now().toUtc(),
+    );
   }
 }

@@ -796,6 +796,17 @@ class $SyncOperationsTableTable extends SyncOperationsTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _dependsOnOperationIdMeta =
+      const VerificationMeta('dependsOnOperationId');
+  @override
+  late final GeneratedColumn<String> dependsOnOperationId =
+      GeneratedColumn<String>(
+        'depends_on_operation_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -812,6 +823,7 @@ class $SyncOperationsTableTable extends SyncOperationsTable
     lastError,
     isRetryable,
     idempotencyKey,
+    dependsOnOperationId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -934,6 +946,15 @@ class $SyncOperationsTableTable extends SyncOperationsTable
     } else if (isInserting) {
       context.missing(_idempotencyKeyMeta);
     }
+    if (data.containsKey('depends_on_operation_id')) {
+      context.handle(
+        _dependsOnOperationIdMeta,
+        dependsOnOperationId.isAcceptableOrUnknown(
+          data['depends_on_operation_id']!,
+          _dependsOnOperationIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -999,6 +1020,10 @@ class $SyncOperationsTableTable extends SyncOperationsTable
         DriftSqlType.string,
         data['${effectivePrefix}idempotency_key'],
       )!,
+      dependsOnOperationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}depends_on_operation_id'],
+      ),
     );
   }
 
@@ -1024,6 +1049,7 @@ class SyncOperationEntry extends DataClass
   final String? lastError;
   final bool isRetryable;
   final String idempotencyKey;
+  final String? dependsOnOperationId;
   const SyncOperationEntry({
     required this.id,
     required this.entityType,
@@ -1039,6 +1065,7 @@ class SyncOperationEntry extends DataClass
     this.lastError,
     required this.isRetryable,
     required this.idempotencyKey,
+    this.dependsOnOperationId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1061,6 +1088,9 @@ class SyncOperationEntry extends DataClass
     }
     map['is_retryable'] = Variable<bool>(isRetryable);
     map['idempotency_key'] = Variable<String>(idempotencyKey);
+    if (!nullToAbsent || dependsOnOperationId != null) {
+      map['depends_on_operation_id'] = Variable<String>(dependsOnOperationId);
+    }
     return map;
   }
 
@@ -1084,6 +1114,9 @@ class SyncOperationEntry extends DataClass
           : Value(lastError),
       isRetryable: Value(isRetryable),
       idempotencyKey: Value(idempotencyKey),
+      dependsOnOperationId: dependsOnOperationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dependsOnOperationId),
     );
   }
 
@@ -1107,6 +1140,9 @@ class SyncOperationEntry extends DataClass
       lastError: serializer.fromJson<String?>(json['lastError']),
       isRetryable: serializer.fromJson<bool>(json['isRetryable']),
       idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
+      dependsOnOperationId: serializer.fromJson<String?>(
+        json['dependsOnOperationId'],
+      ),
     );
   }
   @override
@@ -1127,6 +1163,7 @@ class SyncOperationEntry extends DataClass
       'lastError': serializer.toJson<String?>(lastError),
       'isRetryable': serializer.toJson<bool>(isRetryable),
       'idempotencyKey': serializer.toJson<String>(idempotencyKey),
+      'dependsOnOperationId': serializer.toJson<String?>(dependsOnOperationId),
     };
   }
 
@@ -1145,6 +1182,7 @@ class SyncOperationEntry extends DataClass
     Value<String?> lastError = const Value.absent(),
     bool? isRetryable,
     String? idempotencyKey,
+    Value<String?> dependsOnOperationId = const Value.absent(),
   }) => SyncOperationEntry(
     id: id ?? this.id,
     entityType: entityType ?? this.entityType,
@@ -1160,6 +1198,9 @@ class SyncOperationEntry extends DataClass
     lastError: lastError.present ? lastError.value : this.lastError,
     isRetryable: isRetryable ?? this.isRetryable,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+    dependsOnOperationId: dependsOnOperationId.present
+        ? dependsOnOperationId.value
+        : this.dependsOnOperationId,
   );
   SyncOperationEntry copyWithCompanion(SyncOperationsTableCompanion data) {
     return SyncOperationEntry(
@@ -1191,6 +1232,9 @@ class SyncOperationEntry extends DataClass
       idempotencyKey: data.idempotencyKey.present
           ? data.idempotencyKey.value
           : this.idempotencyKey,
+      dependsOnOperationId: data.dependsOnOperationId.present
+          ? data.dependsOnOperationId.value
+          : this.dependsOnOperationId,
     );
   }
 
@@ -1210,7 +1254,8 @@ class SyncOperationEntry extends DataClass
           ..write('nextRetryAt: $nextRetryAt, ')
           ..write('lastError: $lastError, ')
           ..write('isRetryable: $isRetryable, ')
-          ..write('idempotencyKey: $idempotencyKey')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('dependsOnOperationId: $dependsOnOperationId')
           ..write(')'))
         .toString();
   }
@@ -1231,6 +1276,7 @@ class SyncOperationEntry extends DataClass
     lastError,
     isRetryable,
     idempotencyKey,
+    dependsOnOperationId,
   );
   @override
   bool operator ==(Object other) =>
@@ -1249,7 +1295,8 @@ class SyncOperationEntry extends DataClass
           other.nextRetryAt == this.nextRetryAt &&
           other.lastError == this.lastError &&
           other.isRetryable == this.isRetryable &&
-          other.idempotencyKey == this.idempotencyKey);
+          other.idempotencyKey == this.idempotencyKey &&
+          other.dependsOnOperationId == this.dependsOnOperationId);
 }
 
 class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
@@ -1267,6 +1314,7 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
   final Value<String?> lastError;
   final Value<bool> isRetryable;
   final Value<String> idempotencyKey;
+  final Value<String?> dependsOnOperationId;
   final Value<int> rowid;
   const SyncOperationsTableCompanion({
     this.id = const Value.absent(),
@@ -1283,6 +1331,7 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
     this.lastError = const Value.absent(),
     this.isRetryable = const Value.absent(),
     this.idempotencyKey = const Value.absent(),
+    this.dependsOnOperationId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SyncOperationsTableCompanion.insert({
@@ -1300,6 +1349,7 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
     this.lastError = const Value.absent(),
     this.isRetryable = const Value.absent(),
     required String idempotencyKey,
+    this.dependsOnOperationId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        entityType = Value(entityType),
@@ -1324,6 +1374,7 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
     Expression<String>? lastError,
     Expression<bool>? isRetryable,
     Expression<String>? idempotencyKey,
+    Expression<String>? dependsOnOperationId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1341,6 +1392,8 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
       if (lastError != null) 'last_error': lastError,
       if (isRetryable != null) 'is_retryable': isRetryable,
       if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
+      if (dependsOnOperationId != null)
+        'depends_on_operation_id': dependsOnOperationId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1360,6 +1413,7 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
     Value<String?>? lastError,
     Value<bool>? isRetryable,
     Value<String>? idempotencyKey,
+    Value<String?>? dependsOnOperationId,
     Value<int>? rowid,
   }) {
     return SyncOperationsTableCompanion(
@@ -1377,6 +1431,7 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
       lastError: lastError ?? this.lastError,
       isRetryable: isRetryable ?? this.isRetryable,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      dependsOnOperationId: dependsOnOperationId ?? this.dependsOnOperationId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1426,6 +1481,11 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
     if (idempotencyKey.present) {
       map['idempotency_key'] = Variable<String>(idempotencyKey.value);
     }
+    if (dependsOnOperationId.present) {
+      map['depends_on_operation_id'] = Variable<String>(
+        dependsOnOperationId.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1449,6 +1509,7 @@ class SyncOperationsTableCompanion extends UpdateCompanion<SyncOperationEntry> {
           ..write('lastError: $lastError, ')
           ..write('isRetryable: $isRetryable, ')
           ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('dependsOnOperationId: $dependsOnOperationId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2267,6 +2328,294 @@ class ConflictsTableCompanion extends UpdateCompanion<ConflictEntry> {
   }
 }
 
+class $SyncCheckpointsTableTable extends SyncCheckpointsTable
+    with TableInfo<$SyncCheckpointsTableTable, SyncCheckpointEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncCheckpointsTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _collectionNameMeta = const VerificationMeta(
+    'collectionName',
+  );
+  @override
+  late final GeneratedColumn<String> collectionName = GeneratedColumn<String>(
+    'collection_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastCursorMeta = const VerificationMeta(
+    'lastCursor',
+  );
+  @override
+  late final GeneratedColumn<String> lastCursor = GeneratedColumn<String>(
+    'last_cursor',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastSyncAtMeta = const VerificationMeta(
+    'lastSyncAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastSyncAt = GeneratedColumn<DateTime>(
+    'last_sync_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    collectionName,
+    lastCursor,
+    lastSyncAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_checkpoints';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncCheckpointEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('collection_name')) {
+      context.handle(
+        _collectionNameMeta,
+        collectionName.isAcceptableOrUnknown(
+          data['collection_name']!,
+          _collectionNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_collectionNameMeta);
+    }
+    if (data.containsKey('last_cursor')) {
+      context.handle(
+        _lastCursorMeta,
+        lastCursor.isAcceptableOrUnknown(data['last_cursor']!, _lastCursorMeta),
+      );
+    }
+    if (data.containsKey('last_sync_at')) {
+      context.handle(
+        _lastSyncAtMeta,
+        lastSyncAt.isAcceptableOrUnknown(
+          data['last_sync_at']!,
+          _lastSyncAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastSyncAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {collectionName};
+  @override
+  SyncCheckpointEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncCheckpointEntry(
+      collectionName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}collection_name'],
+      )!,
+      lastCursor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_cursor'],
+      ),
+      lastSyncAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_sync_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncCheckpointsTableTable createAlias(String alias) {
+    return $SyncCheckpointsTableTable(attachedDatabase, alias);
+  }
+}
+
+class SyncCheckpointEntry extends DataClass
+    implements Insertable<SyncCheckpointEntry> {
+  final String collectionName;
+  final String? lastCursor;
+  final DateTime lastSyncAt;
+  const SyncCheckpointEntry({
+    required this.collectionName,
+    this.lastCursor,
+    required this.lastSyncAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['collection_name'] = Variable<String>(collectionName);
+    if (!nullToAbsent || lastCursor != null) {
+      map['last_cursor'] = Variable<String>(lastCursor);
+    }
+    map['last_sync_at'] = Variable<DateTime>(lastSyncAt);
+    return map;
+  }
+
+  SyncCheckpointsTableCompanion toCompanion(bool nullToAbsent) {
+    return SyncCheckpointsTableCompanion(
+      collectionName: Value(collectionName),
+      lastCursor: lastCursor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastCursor),
+      lastSyncAt: Value(lastSyncAt),
+    );
+  }
+
+  factory SyncCheckpointEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncCheckpointEntry(
+      collectionName: serializer.fromJson<String>(json['collectionName']),
+      lastCursor: serializer.fromJson<String?>(json['lastCursor']),
+      lastSyncAt: serializer.fromJson<DateTime>(json['lastSyncAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'collectionName': serializer.toJson<String>(collectionName),
+      'lastCursor': serializer.toJson<String?>(lastCursor),
+      'lastSyncAt': serializer.toJson<DateTime>(lastSyncAt),
+    };
+  }
+
+  SyncCheckpointEntry copyWith({
+    String? collectionName,
+    Value<String?> lastCursor = const Value.absent(),
+    DateTime? lastSyncAt,
+  }) => SyncCheckpointEntry(
+    collectionName: collectionName ?? this.collectionName,
+    lastCursor: lastCursor.present ? lastCursor.value : this.lastCursor,
+    lastSyncAt: lastSyncAt ?? this.lastSyncAt,
+  );
+  SyncCheckpointEntry copyWithCompanion(SyncCheckpointsTableCompanion data) {
+    return SyncCheckpointEntry(
+      collectionName: data.collectionName.present
+          ? data.collectionName.value
+          : this.collectionName,
+      lastCursor: data.lastCursor.present
+          ? data.lastCursor.value
+          : this.lastCursor,
+      lastSyncAt: data.lastSyncAt.present
+          ? data.lastSyncAt.value
+          : this.lastSyncAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncCheckpointEntry(')
+          ..write('collectionName: $collectionName, ')
+          ..write('lastCursor: $lastCursor, ')
+          ..write('lastSyncAt: $lastSyncAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(collectionName, lastCursor, lastSyncAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncCheckpointEntry &&
+          other.collectionName == this.collectionName &&
+          other.lastCursor == this.lastCursor &&
+          other.lastSyncAt == this.lastSyncAt);
+}
+
+class SyncCheckpointsTableCompanion
+    extends UpdateCompanion<SyncCheckpointEntry> {
+  final Value<String> collectionName;
+  final Value<String?> lastCursor;
+  final Value<DateTime> lastSyncAt;
+  final Value<int> rowid;
+  const SyncCheckpointsTableCompanion({
+    this.collectionName = const Value.absent(),
+    this.lastCursor = const Value.absent(),
+    this.lastSyncAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncCheckpointsTableCompanion.insert({
+    required String collectionName,
+    this.lastCursor = const Value.absent(),
+    required DateTime lastSyncAt,
+    this.rowid = const Value.absent(),
+  }) : collectionName = Value(collectionName),
+       lastSyncAt = Value(lastSyncAt);
+  static Insertable<SyncCheckpointEntry> custom({
+    Expression<String>? collectionName,
+    Expression<String>? lastCursor,
+    Expression<DateTime>? lastSyncAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (collectionName != null) 'collection_name': collectionName,
+      if (lastCursor != null) 'last_cursor': lastCursor,
+      if (lastSyncAt != null) 'last_sync_at': lastSyncAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncCheckpointsTableCompanion copyWith({
+    Value<String>? collectionName,
+    Value<String?>? lastCursor,
+    Value<DateTime>? lastSyncAt,
+    Value<int>? rowid,
+  }) {
+    return SyncCheckpointsTableCompanion(
+      collectionName: collectionName ?? this.collectionName,
+      lastCursor: lastCursor ?? this.lastCursor,
+      lastSyncAt: lastSyncAt ?? this.lastSyncAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (collectionName.present) {
+      map['collection_name'] = Variable<String>(collectionName.value);
+    }
+    if (lastCursor.present) {
+      map['last_cursor'] = Variable<String>(lastCursor.value);
+    }
+    if (lastSyncAt.present) {
+      map['last_sync_at'] = Variable<DateTime>(lastSyncAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncCheckpointsTableCompanion(')
+          ..write('collectionName: $collectionName, ')
+          ..write('lastCursor: $lastCursor, ')
+          ..write('lastSyncAt: $lastSyncAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2274,9 +2623,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncOperationsTableTable syncOperationsTable =
       $SyncOperationsTableTable(this);
   late final $ConflictsTableTable conflictsTable = $ConflictsTableTable(this);
+  late final $SyncCheckpointsTableTable syncCheckpointsTable =
+      $SyncCheckpointsTableTable(this);
   late final TaskDao taskDao = TaskDao(this as AppDatabase);
   late final SyncQueueDao syncQueueDao = SyncQueueDao(this as AppDatabase);
   late final ConflictDao conflictDao = ConflictDao(this as AppDatabase);
+  late final SyncCheckpointDao syncCheckpointDao = SyncCheckpointDao(
+    this as AppDatabase,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2285,6 +2639,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tasksTable,
     syncOperationsTable,
     conflictsTable,
+    syncCheckpointsTable,
   ];
 }
 
@@ -2613,6 +2968,7 @@ typedef $$SyncOperationsTableTableCreateCompanionBuilder =
       Value<String?> lastError,
       Value<bool> isRetryable,
       required String idempotencyKey,
+      Value<String?> dependsOnOperationId,
       Value<int> rowid,
     });
 typedef $$SyncOperationsTableTableUpdateCompanionBuilder =
@@ -2631,6 +2987,7 @@ typedef $$SyncOperationsTableTableUpdateCompanionBuilder =
       Value<String?> lastError,
       Value<bool> isRetryable,
       Value<String> idempotencyKey,
+      Value<String?> dependsOnOperationId,
       Value<int> rowid,
     });
 
@@ -2710,6 +3067,11 @@ class $$SyncOperationsTableTableFilterComposer
 
   ColumnFilters<String> get idempotencyKey => $composableBuilder(
     column: $table.idempotencyKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dependsOnOperationId => $composableBuilder(
+    column: $table.dependsOnOperationId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2792,6 +3154,11 @@ class $$SyncOperationsTableTableOrderingComposer
     column: $table.idempotencyKey,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get dependsOnOperationId => $composableBuilder(
+    column: $table.dependsOnOperationId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncOperationsTableTableAnnotationComposer
@@ -2858,6 +3225,11 @@ class $$SyncOperationsTableTableAnnotationComposer
     column: $table.idempotencyKey,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get dependsOnOperationId => $composableBuilder(
+    column: $table.dependsOnOperationId,
+    builder: (column) => column,
+  );
 }
 
 class $$SyncOperationsTableTableTableManager
@@ -2917,6 +3289,7 @@ class $$SyncOperationsTableTableTableManager
                 Value<String?> lastError = const Value.absent(),
                 Value<bool> isRetryable = const Value.absent(),
                 Value<String> idempotencyKey = const Value.absent(),
+                Value<String?> dependsOnOperationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncOperationsTableCompanion(
                 id: id,
@@ -2933,6 +3306,7 @@ class $$SyncOperationsTableTableTableManager
                 lastError: lastError,
                 isRetryable: isRetryable,
                 idempotencyKey: idempotencyKey,
+                dependsOnOperationId: dependsOnOperationId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2951,6 +3325,7 @@ class $$SyncOperationsTableTableTableManager
                 Value<String?> lastError = const Value.absent(),
                 Value<bool> isRetryable = const Value.absent(),
                 required String idempotencyKey,
+                Value<String?> dependsOnOperationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncOperationsTableCompanion.insert(
                 id: id,
@@ -2967,6 +3342,7 @@ class $$SyncOperationsTableTableTableManager
                 lastError: lastError,
                 isRetryable: isRetryable,
                 idempotencyKey: idempotencyKey,
+                dependsOnOperationId: dependsOnOperationId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3394,6 +3770,201 @@ typedef $$ConflictsTableTableProcessedTableManager =
       ConflictEntry,
       PrefetchHooks Function()
     >;
+typedef $$SyncCheckpointsTableTableCreateCompanionBuilder =
+    SyncCheckpointsTableCompanion Function({
+      required String collectionName,
+      Value<String?> lastCursor,
+      required DateTime lastSyncAt,
+      Value<int> rowid,
+    });
+typedef $$SyncCheckpointsTableTableUpdateCompanionBuilder =
+    SyncCheckpointsTableCompanion Function({
+      Value<String> collectionName,
+      Value<String?> lastCursor,
+      Value<DateTime> lastSyncAt,
+      Value<int> rowid,
+    });
+
+class $$SyncCheckpointsTableTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncCheckpointsTableTable> {
+  $$SyncCheckpointsTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get collectionName => $composableBuilder(
+    column: $table.collectionName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastCursor => $composableBuilder(
+    column: $table.lastCursor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastSyncAt => $composableBuilder(
+    column: $table.lastSyncAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncCheckpointsTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncCheckpointsTableTable> {
+  $$SyncCheckpointsTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get collectionName => $composableBuilder(
+    column: $table.collectionName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastCursor => $composableBuilder(
+    column: $table.lastCursor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastSyncAt => $composableBuilder(
+    column: $table.lastSyncAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncCheckpointsTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncCheckpointsTableTable> {
+  $$SyncCheckpointsTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get collectionName => $composableBuilder(
+    column: $table.collectionName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastCursor => $composableBuilder(
+    column: $table.lastCursor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastSyncAt => $composableBuilder(
+    column: $table.lastSyncAt,
+    builder: (column) => column,
+  );
+}
+
+class $$SyncCheckpointsTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncCheckpointsTableTable,
+          SyncCheckpointEntry,
+          $$SyncCheckpointsTableTableFilterComposer,
+          $$SyncCheckpointsTableTableOrderingComposer,
+          $$SyncCheckpointsTableTableAnnotationComposer,
+          $$SyncCheckpointsTableTableCreateCompanionBuilder,
+          $$SyncCheckpointsTableTableUpdateCompanionBuilder,
+          (
+            SyncCheckpointEntry,
+            BaseReferences<
+              _$AppDatabase,
+              $SyncCheckpointsTableTable,
+              SyncCheckpointEntry
+            >,
+          ),
+          SyncCheckpointEntry,
+          PrefetchHooks Function()
+        > {
+  $$SyncCheckpointsTableTableTableManager(
+    _$AppDatabase db,
+    $SyncCheckpointsTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncCheckpointsTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncCheckpointsTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$SyncCheckpointsTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> collectionName = const Value.absent(),
+                Value<String?> lastCursor = const Value.absent(),
+                Value<DateTime> lastSyncAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncCheckpointsTableCompanion(
+                collectionName: collectionName,
+                lastCursor: lastCursor,
+                lastSyncAt: lastSyncAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String collectionName,
+                Value<String?> lastCursor = const Value.absent(),
+                required DateTime lastSyncAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncCheckpointsTableCompanion.insert(
+                collectionName: collectionName,
+                lastCursor: lastCursor,
+                lastSyncAt: lastSyncAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncCheckpointsTableTable, SyncCheckpointEntry>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $SyncCheckpointsTableTable,
+                    SyncCheckpointEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncCheckpointsTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncCheckpointsTableTable,
+      SyncCheckpointEntry,
+      $$SyncCheckpointsTableTableFilterComposer,
+      $$SyncCheckpointsTableTableOrderingComposer,
+      $$SyncCheckpointsTableTableAnnotationComposer,
+      $$SyncCheckpointsTableTableCreateCompanionBuilder,
+      $$SyncCheckpointsTableTableUpdateCompanionBuilder,
+      (
+        SyncCheckpointEntry,
+        BaseReferences<
+          _$AppDatabase,
+          $SyncCheckpointsTableTable,
+          SyncCheckpointEntry
+        >,
+      ),
+      SyncCheckpointEntry,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3404,4 +3975,6 @@ class $AppDatabaseManager {
       $$SyncOperationsTableTableTableManager(_db, _db.syncOperationsTable);
   $$ConflictsTableTableTableManager get conflictsTable =>
       $$ConflictsTableTableTableManager(_db, _db.conflictsTable);
+  $$SyncCheckpointsTableTableTableManager get syncCheckpointsTable =>
+      $$SyncCheckpointsTableTableTableManager(_db, _db.syncCheckpointsTable);
 }

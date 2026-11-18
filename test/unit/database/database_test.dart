@@ -19,7 +19,7 @@ void main() {
     });
 
     test('initializes schema and table creation cleanly', () async {
-      expect(db.schemaVersion, 1);
+      expect(db.schemaVersion, 2);
       final tasks = await db.taskDao.getAllTasks();
       expect(tasks, isEmpty);
     });

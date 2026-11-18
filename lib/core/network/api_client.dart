@@ -1,4 +1,6 @@
 import 'package:flutter_offline_first_starter/features/tasks/infrastructure/dto/task_dto.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/batch_sync.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/delta_sync.dart';
 
 /// Contract for communicating with the remote task synchronization API.
 ///
@@ -26,4 +28,14 @@ abstract class RemoteApiClient {
 
   /// Fetches a single task by ID from the server.
   Future<TaskDto> getTask(String id);
+
+  /// Synchronizes multiple pending operations in a single bulk HTTP request.
+  Future<BatchSyncResponse> syncBatch(BatchSyncRequest request);
+
+  /// Fetches paginated delta changes for a collection using an opaque high-water mark cursor.
+  Future<DeltaSyncPage> fetchDelta({
+    required String collection,
+    String? cursor,
+    int limit = 50,
+  });
 }

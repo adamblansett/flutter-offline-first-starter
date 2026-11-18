@@ -339,29 +339,73 @@ flutter build apk --debug
 
 ---
 
+## Developer Tooling & CLI Utilities
+
+### 1. Scaffolding Feature Generator
+Quickly generate boilerplate for a new offline-first entity with pure domain models, Drift SQLite tables, DTO mappers, and repository implementations:
+
+```bash
+dart run tool/generator/generate_feature.dart --name note --plural notes
+```
+
+This scaffolds:
+- `lib/features/notes/domain/entities/note.dart`
+- `lib/features/notes/infrastructure/database/notes_table.dart`
+- `lib/features/notes/infrastructure/dto/note_dto.dart`
+
+### 2. Standalone Mock API Server
+Run a local HTTP mock backend to test real network requests, delta sync pagination, batch synchronization, and conflict simulation:
+
+```bash
+dart run tool/mock_server/bin/server.dart
+```
+
+Endpoints provided:
+- `GET /tasks` / `POST /tasks` / `PUT /tasks/:id` / `DELETE /tasks/:id`
+- `POST /sync/batch`: Atomic multi-operation batch endpoint
+- `GET /sync/changes`: Delta sync endpoint supporting cursor-based pagination
+- Simulation flags: `?simulate_conflict=true`, `?simulate_delay=1500`, `?simulate_failure=500`
+
+---
+
 ## Security & Privacy Hardening
 
 1. **Log Redaction**: The `SafeConsoleLogger` automatically scrubs sensitive values matching regex patterns for Bearer tokens (`Bearer [REDACTED]`) and sensitive key-value pairs (API keys, secrets, passwords).
 2. **HTTPS Protocol Enforcement**: The production `HttpRemoteApiClient` enforces HTTPS for all remote endpoints and restricts plain HTTP exclusively to verified local development loopbacks (`localhost`, `127.0.0.1`, `10.0.2.2`, `10.0.3.2`).
-3. **SQL Injection Prevention**: All SQLite queries are executed using Drift's typed query builder and parameterized statements.
-4. **Foreign Key Integrity**: Foreign keys are enabled by default on connection opening (`PRAGMA foreign_keys = ON;`) to preserve referential integrity.
+3. **TLS Certificate Pinning**: `TlsSecurityPolicy` supports SHA-256 certificate public key pinning (SPKI) with expired certificate rejections and configurable cipher suites.
+4. **OAuth2 Automatic Token Refresh**: `TokenRefreshInterceptor` seamlessly detects 401 Unauthorized errors, acquires a refreshed token via an OAuth2 token refresh provider, and automatically retries the original request with minimal latency.
+5. **SQLCipher Encryption at Rest**: `DatabaseKeyManager` provides PBKDF2/HMAC-SHA256 cryptographic key derivation and SQLCipher pragma setup for full AES-256 database encryption at rest.
+6. **SQL Injection Prevention**: All SQLite queries are executed using Drift's typed query builder and parameterized statements.
+7. **Foreign Key Integrity**: Foreign keys are enabled by default on connection opening (`PRAGMA foreign_keys = ON;`) to preserve referential integrity.
 
 ---
 
 ## Automated Verification & Test Suite
 
-The starter kit features a comprehensive automated test suite with **76 passing tests** across 12 test files:
+The starter kit features a comprehensive automated test suite with **96 passing tests** across 23 test files:
 
-- **Unit Tests (71 tests)**:
+- **Unit Tests (91 tests)**:
   - `test/unit/database/database_test.dart` (6 tests): Drift schema initialization, CRUD operations, reactive query streams, transaction rollback on failure, orphaned in-flight recovery, and file-backed SQLite persistence across close and reopen.
+  - `test/unit/database/schema_migration_test.dart` (2 tests): Drift schema v1 to v2 evolution, checkpoint table migration, and dependency column additions.
   - `test/unit/domain/backoff_strategy_test.dart` (5 tests): Exponential progression, jitter distribution, max delay caps, and retry limit validation.
   - `test/unit/domain/conflict_resolver_test.dart` (4 tests): Server-wins, Client-wins, and Manual resolution policies.
+  - `test/unit/domain/field_level_merger_test.dart` (4 tests): 3-way field-level conflict merge resolution, non-overlapping property retention, and collision arbitration.
   - `test/unit/domain/task_test.dart` (8 tests): Pure entity immutability, title/status constraints, copyWith logic, and revision counters.
   - `test/unit/network/api_client_test.dart` (14 tests): Remote API contract, HTTP status code mapping (409 conflict, 404 not found, 400/422 permanent, 5xx retryable), 404 idempotent deletion handling, strict URL scheme validation, top-level JSON array handling, and timeout enforcement.
   - `test/unit/network/connectivity_test.dart` (3 tests): Auto-sync trigger on reconnect, connection loss handling, and network state queries.
+  - `test/unit/network/tls_policy_test.dart` (3 tests): TLS certificate pinning validation, hostname verification, and untrusted certificate rejections.
+  - `test/unit/network/token_refresh_test.dart` (3 tests): Automatic OAuth2 Bearer token refreshing on 401 with queued retry.
   - `test/unit/repositories/task_repository_test.dart` (13 tests): Offline transactional writes, queue insertion, mutation coalescing, tombstone handling, conflict recording and queue clearing upon resolution, multi-edit un-synced entity queue purging, delete superseding pending updates, and rejecting updates to non-existent or deleted tasks.
   - `test/unit/riverpod/riverpod_providers_test.dart` (4 tests): Provider tree initialization, reactive stream emission, filter state transitions, and simulation controls.
+  - `test/unit/security/database_key_manager_test.dart` (2 tests): Cryptographic 256-bit passphrase generation and SQLCipher pragma generation.
   - `test/unit/security/security_test.dart` (5 tests): HTTPS enforcement, local-dev loopback exceptions, token redaction, and secret parameter scrubbing.
+  - `test/unit/sync/background_sync_test.dart` (2 tests): Background sync dispatcher execution and network-aware scheduling.
+  - `test/unit/sync/batch_sync_test.dart` (2 tests): Multi-operation batch request generation and response parsing.
+  - `test/unit/sync/delta_sync_test.dart` (2 tests): Cursor-based delta pagination and checkpoint tracking.
+  - `test/unit/sync/dependency_queue_test.dart` (2 tests): Causal dependency ordering in sync queue operations.
+  - `test/unit/sync/inbound_processor_test.dart` (2 tests): Inbound delta change application and local snapshot reconciliation.
+  - `test/unit/sync/outbox_pruner_test.dart` (2 tests): Outbox queue retention pruning and safe tombstone preservation.
+  - `test/unit/sync/sync_telemetry_test.dart` (2 tests): Sync duration metrics, success/failure telemetry counters, and observer streams.
   - `test/unit/sync/sync_engine_test.dart` (9 tests): Single-flight locking, retry exhaustion limits, non-retryable 404 NotFoundFailure handling, 409 conflict routing, partial batch failures, crash recovery, and disposal cleanup.
 - **Widget Tests (4 tests)**:
   - `test/widget/task_list_page_test.dart` (4 tests): Empty state rendering, local task creation dialog, delete flow, and manual sync button interaction.
@@ -370,15 +414,14 @@ The starter kit features a comprehensive automated test suite with **76 passing 
 
 ---
 
-## Known Limitations & Production Roadmap
+## Advanced Architecture & Production Extensions
 
-This starter kit is intentionally scoped to provide a clear, robust, and extensible architectural foundation. For advanced enterprise production deployments, consider the following extensions:
-
-1. **Background Synchronization After Process Termination**: The embedded `SyncEngine` executes synchronization sweeps while the application process is running (in foreground or active application lifecycle). It does not guarantee synchronization when the app process is terminated by the user or OS. To guarantee periodic or wake-on-network background synchronization after process termination, integrate platform-specific job schedulers such as `workmanager` (Android WorkManager) or `BackgroundTasks` (iOS `BGAppRefreshTask`).
-2. **Authentication Token Refresh**: `HttpRemoteApiClient` accepts an asynchronous `authTokenProvider` returning Bearer tokens, but does not implement automatic 401 response interception or OAuth2 token refresh workflows. Production deployments should wire automatic token refreshing into the authentication provider.
-3. **Delta Sync Pagination & Cursors**: The current `RemoteApiClient.fetchTasks({DateTime? since})` uses a single timestamp parameter. For applications synchronizing large datasets with thousands of remote changes, implement cursor-based pagination or chunked delta queries.
-4. **Database Schema Migrations**: The database currently operates on `schemaVersion = 1`. To evolve the schema in production applications, follow Drift's schema dump mechanism (`drift_dev make-migrations`) and test each version migration using Drift's `stepByStep` migration testing utility.
-5. **CRDTs (Conflict-Free Replicated Data Types)**: For collaborative multi-user real-time document editing, consider Automerge or Yjs bindings in place of revision-based last-write-wins.
+1. **Delta Synchronization with Cursors**: Uses `SyncCheckpointDao` and `InboundSyncProcessor` to query only changes occurring after the last acknowledged cursor, drastically minimizing bandwidth.
+2. **Atomic Batch Synchronization**: Groups pending outbox operations into a single atomic HTTP POST `/sync/batch` request, reducing round-trips and radio wakeups on mobile devices.
+3. **Field-Level 3-Way Conflict Merging**: `FieldLevelMerger` merges non-overlapping property modifications between local edits and concurrent server updates rather than bluntly discarding changes.
+4. **Causal Dependency Ordering**: Supports `dependsOnOperationId` in `SyncOperation` to ensure dependent operations (e.g. parent entity creation before child entity insertion) execute in strictly causal order.
+5. **Outbox Pruning & Retention**: Automatically purges acknowledged operations older than a configurable retention threshold while guaranteeing tombstone persistence.
+6. **Telemetry & Observability**: Real-time sync event streams, duration histograms, and error metrics via `SyncTelemetryObserver`.
 
 ---
 

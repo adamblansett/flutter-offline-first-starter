@@ -9,9 +9,11 @@ import 'package:flutter_offline_first_starter/features/tasks/domain/repositories
 import 'package:flutter_offline_first_starter/features/tasks/infrastructure/dto/task_dto.dart';
 import 'package:flutter_offline_first_starter/sync/domain/backoff_strategy.dart';
 import 'package:flutter_offline_first_starter/sync/domain/conflict_resolver.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/batch_sync.dart';
 import 'package:flutter_offline_first_starter/sync/domain/models/conflict.dart';
 import 'package:flutter_offline_first_starter/sync/domain/models/sync_operation.dart';
 import 'package:flutter_offline_first_starter/sync/domain/models/sync_result.dart';
+import 'package:flutter_offline_first_starter/sync/infrastructure/sync_checkpoint_dao.dart';
 import 'package:uuid/uuid.dart';
 
 /// Modular Synchronization Engine coordinating offline mutations with remote services.
@@ -28,6 +30,7 @@ class SyncEngine {
     required this._apiClient,
     required this._conflictResolver,
     this._connectivityMonitor,
+    this._checkpointDao,
     this._backoffStrategy = const ExponentialBackoffStrategy(),
     this._clock = const SystemClock(),
     this._logger,
@@ -41,6 +44,7 @@ class SyncEngine {
   final RemoteApiClient _apiClient;
   final ConflictResolver _conflictResolver;
   final ConnectivityMonitor? _connectivityMonitor;
+  final SyncCheckpointDao? _checkpointDao;
   final BackoffStrategy _backoffStrategy;
   final Clock _clock;
   final AppLogger? _logger;
@@ -288,6 +292,166 @@ class SyncEngine {
         );
         await _repository.markOperationSuccess(op.id);
     }
+  }
+
+  /// Synchronizes pending operations in a single bulk HTTP request, reducing cellular radio wakeups.
+  Future<SyncResult> syncBatch({int batchSize = 50}) async {
+    if (_isSyncing) {
+      return _activeSyncFuture ?? Future.value(SyncResult.empty());
+    }
+
+    _isSyncing = true;
+    _updateDiagnostics((d) => d.copyWith(isSyncing: true));
+
+    final syncFuture = _executeBatchSync(batchSize: batchSize);
+    _activeSyncFuture = syncFuture;
+
+    try {
+      return await syncFuture;
+    } finally {
+      _isSyncing = false;
+      _activeSyncFuture = null;
+      _updateDiagnostics((d) => d.copyWith(isSyncing: false));
+    }
+  }
+
+  Future<SyncResult> _executeBatchSync({required int batchSize}) async {
+    final now = _clock.now();
+    await _repository.recoverOrphanedInFlightOperations();
+
+    final operations = await _repository.getPendingOperations(limit: batchSize);
+    if (operations.isEmpty) {
+      await _repository.purgeAcknowledgedTombstones();
+      return SyncResult.empty(timestamp: now);
+    }
+
+    for (final op in operations) {
+      await _repository.markOperationInFlight(op.id);
+    }
+
+    final batchItems = operations.map((op) {
+      final revision = op.payload['revision'] as int?;
+      return BatchOperationItem.fromSyncOperation(op, revision: revision);
+    }).toList();
+
+    final request = BatchSyncRequest(
+      batchId: _uuid.v4(),
+      operations: batchItems,
+    );
+
+    int succeeded = 0;
+    int failed = 0;
+    int conflicts = 0;
+    String? lastErrorMsg;
+
+    try {
+      final response = await _apiClient.syncBatch(request);
+
+      for (final result in response.results) {
+        final op = operations.firstWhere(
+          (o) => o.id == result.operationId,
+          orElse: () => operations.first,
+        );
+
+        if (result.isSuccess) {
+          succeeded++;
+          await _repository.markOperationSuccess(
+            result.operationId,
+            newRemoteRevision: result.serverRevision,
+          );
+        } else if (result.isConflict) {
+          conflicts++;
+          final conflictRecord = ConflictRecord(
+            id: _uuid.v4(),
+            taskId: result.entityId,
+            operationId: result.operationId,
+            localTitle: op.payload['title'] as String? ?? 'Local Title',
+            localDescription: op.payload['description'] as String?,
+            localIsCompleted: op.payload['is_completed'] as bool? ?? false,
+            localRevision: op.payload['revision'] as int? ?? 1,
+            serverTitle:
+                result.conflictData?['title'] as String? ?? 'Server Title',
+            serverDescription: result.conflictData?['description'] as String?,
+            serverIsCompleted:
+                result.conflictData?['is_completed'] as bool? ?? false,
+            serverRevision: result.serverRevision ?? 2,
+            detectedAt: _clock.now(),
+            isResolved: false,
+          );
+          await _repository.recordConflict(conflictRecord);
+          if (autoResolveConflicts) {
+            await _conflictResolver.resolve(conflict: conflictRecord);
+          }
+        } else {
+          failed++;
+          lastErrorMsg = result.error ?? 'Batch operation failed';
+          await _repository.markOperationFailed(
+            result.operationId,
+            error: lastErrorMsg,
+            isRetryable: true,
+          );
+        }
+      }
+    } catch (e) {
+      failed = operations.length;
+      lastErrorMsg = e.toString();
+      for (final op in operations) {
+        await _repository.markOperationFailed(
+          op.id,
+          error: lastErrorMsg,
+          isRetryable: true,
+        );
+      }
+    }
+
+    await _repository.purgeAcknowledgedTombstones();
+
+    final result = SyncResult(
+      operationsProcessed: operations.length,
+      operationsSucceeded: succeeded,
+      operationsFailed: failed,
+      conflictsDetected: conflicts,
+      timestamp: now,
+      sanitizedError: lastErrorMsg,
+    );
+
+    _updateDiagnostics(
+      (d) => d.copyWith(
+        lastSuccessfulSync: succeeded > 0 ? _clock.now() : d.lastSuccessfulSync,
+        totalProcessedCount: d.totalProcessedCount + operations.length,
+        lastErrorCategory: lastErrorMsg,
+        clearLastError: lastErrorMsg == null,
+      ),
+    );
+
+    return result;
+  }
+
+  /// Pulls delta updates from the server using high-water mark cursors and reconciles them locally.
+  Future<int> pullDeltaChanges({
+    String collection = 'task',
+    int limit = 50,
+  }) async {
+    if (_checkpointDao == null) {
+      final tasks = await _apiClient.fetchTasks();
+      return _repository.applyInboundRemoteChanges(tasks);
+    }
+
+    final checkpoint = await _checkpointDao.getCheckpoint(collection);
+    final page = await _apiClient.fetchDelta(
+      collection: collection,
+      cursor: checkpoint?.lastCursor,
+      limit: limit,
+    );
+
+    final applied = await _repository.applyInboundRemoteChanges(page.items);
+    await _checkpointDao.saveCheckpoint(
+      collection,
+      cursor: page.nextCursor,
+      lastSyncAt: _clock.now(),
+    );
+
+    return applied;
   }
 
   /// Disposes subscriptions and controllers cleanly.

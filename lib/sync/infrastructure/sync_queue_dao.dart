@@ -14,28 +14,50 @@ class SyncQueueDao extends DatabaseAccessor<AppDatabase>
     return into(syncOperationsTable).insert(companion);
   }
 
-  /// Retrieves eligible operations awaiting dispatch to the remote server.
+  /// Retrieves eligible operations awaiting dispatch to the remote server, respecting dependency ordering.
   Future<List<SyncOperationEntry>> getPendingOperations({
     int limit = 50,
     DateTime? eligibleBefore,
-  }) {
-    final query = select(syncOperationsTable)
-      ..where((o) {
-        final isDirectPending = o.status.equals('pending');
-        final isEligibleRetry =
-            o.status.equals('failed') &
-            o.isRetryable.equals(true) &
-            o.retryCount.isSmallerThan(o.maxRetries) &
-            (eligibleBefore != null
-                ? (o.nextRetryAt.isNull() |
-                      o.nextRetryAt.isSmallerOrEqualValue(eligibleBefore))
-                : const Constant(true));
-        return isDirectPending | isEligibleRetry;
-      })
-      ..orderBy([(o) => OrderingTerm.asc(o.createdAt)])
-      ..limit(limit);
+  }) async {
+    final rawEligible =
+        await (select(syncOperationsTable)
+              ..where((o) {
+                final isDirectPending = o.status.equals('pending');
+                final isEligibleRetry =
+                    o.status.equals('failed') &
+                    o.isRetryable.equals(true) &
+                    o.retryCount.isSmallerThan(o.maxRetries) &
+                    (eligibleBefore != null
+                        ? (o.nextRetryAt.isNull() |
+                              o.nextRetryAt.isSmallerOrEqualValue(
+                                eligibleBefore,
+                              ))
+                        : const Constant(true));
+                return isDirectPending | isEligibleRetry;
+              })
+              ..orderBy([(o) => OrderingTerm.asc(o.createdAt)])
+              ..limit(limit * 2))
+            .get();
 
-    return query.get();
+    // Enforce dependency graph (DAG) ordering:
+    // If an operation depends on a parent operation that is not yet completed,
+    // defer its dispatch.
+    final result = <SyncOperationEntry>[];
+    for (final op in rawEligible) {
+      if (op.dependsOnOperationId != null) {
+        final parent =
+            await (select(syncOperationsTable)
+                  ..where((p) => p.id.equals(op.dependsOnOperationId!)))
+                .getSingleOrNull();
+        if (parent != null && parent.status != 'completed') {
+          continue;
+        }
+      }
+      result.add(op);
+      if (result.length >= limit) break;
+    }
+
+    return result;
   }
 
   /// Marks an operation as in-flight across the network.

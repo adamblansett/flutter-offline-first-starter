@@ -2,27 +2,23 @@ import 'package:flutter_offline_first_starter/core/errors/failures.dart';
 import 'package:flutter_offline_first_starter/core/result/result.dart';
 import 'package:flutter_offline_first_starter/features/tasks/domain/entities/task.dart';
 import 'package:flutter_offline_first_starter/features/tasks/domain/repositories/task_repository.dart';
+import 'package:flutter_offline_first_starter/sync/domain/field_merger.dart';
 import 'package:flutter_offline_first_starter/sync/domain/models/conflict.dart';
 import 'package:flutter_offline_first_starter/sync/domain/models/sync_status.dart';
 
 /// Available conflict resolution strategies.
 enum ConflictResolutionStrategy {
   /// Remote server state is authoritative. Overwrites local uncommitted changes with server state.
-  ///
-  /// Trade-offs:
-  /// - (+) Prevents clobbering other users' changes. Guarantees eventual consistency.
-  /// - (-) Local offline edits made concurrently with server edits are superseded.
   serverWins,
 
   /// Local client mutation overrides remote server state. Re-enqueues client payload with newer revision.
-  ///
-  /// Trade-offs:
-  /// - (+) Preserves local user input without interruption.
-  /// - (-) May overwrite concurrent updates made on other clients or backend.
   clientWins,
 
   /// Allows user to inspect both local and remote values and select field-by-field or custom values.
   manual,
+
+  /// Performs field-level merging of non-overlapping changes across local and remote revisions.
+  fieldLevelMerge,
 }
 
 /// Resolves conflicting data between local storage and remote server representations.
@@ -30,10 +26,12 @@ class ConflictResolver {
   ConflictResolver({
     required this._repository,
     this.defaultStrategy = ConflictResolutionStrategy.serverWins,
+    this.fieldLevelMerger = const FieldLevelMerger(),
   });
 
   final TaskRepository _repository;
   final ConflictResolutionStrategy defaultStrategy;
+  final FieldLevelMerger fieldLevelMerger;
 
   /// Resolves the specified [conflict] using [strategy].
   ///
@@ -77,6 +75,19 @@ class ConflictResolver {
           remoteRevision: conflict.serverRevision,
         );
         return _repository.resolveConflict(conflict.taskId, resolvedTask);
+
+      case ConflictResolutionStrategy.fieldLevelMerge:
+        final baseTask = await _repository.getTaskById(conflict.taskId);
+        final mergeResult = fieldLevelMerger.merge(
+          conflict: conflict,
+          baseTitle: baseTask?.title,
+          baseDescription: baseTask?.description,
+          baseIsCompleted: baseTask?.isCompleted,
+        );
+        return _repository.resolveConflict(
+          conflict.taskId,
+          mergeResult.mergedTask,
+        );
 
       case ConflictResolutionStrategy.manual:
         if (manualTask == null) {

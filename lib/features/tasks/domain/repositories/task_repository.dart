@@ -1,5 +1,6 @@
 import 'package:flutter_offline_first_starter/core/result/result.dart';
 import 'package:flutter_offline_first_starter/features/tasks/domain/entities/task.dart';
+import 'package:flutter_offline_first_starter/features/tasks/infrastructure/dto/task_dto.dart';
 import 'package:flutter_offline_first_starter/sync/domain/models/conflict.dart';
 import 'package:flutter_offline_first_starter/sync/domain/models/sync_operation.dart';
 
@@ -27,6 +28,10 @@ abstract class TaskRepository {
 
   /// Resolves an existing conflict by writing the chosen task state and clearing the conflict record.
   Future<Result<void>> resolveConflict(String taskId, Task resolvedTask);
+
+  /// Applies inbound changes pulled from the server into local storage,
+  /// skipping or flagging conflicts for records with uncommitted local modifications.
+  Future<int> applyInboundRemoteChanges(List<TaskDto> remoteTasks);
 
   /// Fetches pending synchronization operations eligible for remote transmission.
   Future<List<SyncOperation>> getPendingOperations({int limit = 50});

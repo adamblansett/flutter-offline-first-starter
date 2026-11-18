@@ -360,6 +360,87 @@ class OfflineFirstTaskRepository implements TaskRepository {
   }
 
   @override
+  Future<int> applyInboundRemoteChanges(List<TaskDto> remoteTasks) async {
+    final now = _clock.now();
+    var appliedCount = 0;
+
+    await _db.transaction(() async {
+      for (final remote in remoteTasks) {
+        final existing = await _db.taskDao.getTaskById(remote.id);
+
+        if (existing == null) {
+          if (!remote.isDeleted) {
+            await _db.taskDao.insertTask(
+              TasksTableCompanion.insert(
+                id: remote.id,
+                title: remote.title,
+                description: Value(remote.description),
+                isCompleted: Value(remote.isCompleted),
+                createdAt: remote.createdAt,
+                updatedAt: remote.updatedAt,
+                isDeleted: const Value(false),
+                syncStatus: const Value('synced'),
+                localRevision: Value(remote.revision),
+                remoteRevision: Value(remote.revision),
+              ),
+            );
+            appliedCount++;
+          }
+          continue;
+        }
+
+        // Check if there are active pending or in-flight local operations for this task
+        final hasActiveLocalOps = await _db.syncQueueDao
+            .hasRemainingPendingOrInFlight(remote.id);
+        if (hasActiveLocalOps) {
+          if (existing.remoteRevision != null &&
+              remote.revision > existing.remoteRevision!) {
+            final conflictRecord = ConflictRecord(
+              id: _uuid.v4(),
+              taskId: remote.id,
+              operationId: _uuid.v4(),
+              localTitle: existing.title,
+              localDescription: existing.description,
+              localIsCompleted: existing.isCompleted,
+              localRevision: existing.localRevision,
+              serverTitle: remote.title,
+              serverDescription: remote.description,
+              serverIsCompleted: remote.isCompleted,
+              serverRevision: remote.revision,
+              detectedAt: now,
+            );
+            await recordConflict(conflictRecord);
+          }
+          continue;
+        }
+
+        // No uncommitted local edits: apply authoritative remote change
+        if (remote.isDeleted) {
+          await _db.taskDao.purgeTask(remote.id);
+          appliedCount++;
+        } else if ((existing.remoteRevision ?? 0) < remote.revision) {
+          await _db.taskDao.updateTaskEntry(
+            TasksTableCompanion(
+              id: Value(remote.id),
+              title: Value(remote.title),
+              description: Value(remote.description),
+              isCompleted: Value(remote.isCompleted),
+              updatedAt: Value(remote.updatedAt),
+              isDeleted: const Value(false),
+              syncStatus: const Value('synced'),
+              localRevision: Value(remote.revision),
+              remoteRevision: Value(remote.revision),
+            ),
+          );
+          appliedCount++;
+        }
+      }
+    });
+
+    return appliedCount;
+  }
+
+  @override
   Future<List<SyncOperation>> getPendingOperations({int limit = 50}) async {
     final now = _clock.now();
     final entries = await _db.syncQueueDao.getPendingOperations(
@@ -557,6 +638,7 @@ class OfflineFirstTaskRepository implements TaskRepository {
       lastError: entry.lastError,
       isRetryable: entry.isRetryable,
       idempotencyKey: entry.idempotencyKey,
+      dependsOnOperationId: entry.dependsOnOperationId,
     );
   }
 

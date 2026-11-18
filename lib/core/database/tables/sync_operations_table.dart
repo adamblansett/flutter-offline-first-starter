@@ -19,6 +19,7 @@ class SyncOperationsTable extends Table {
   TextColumn get lastError => text().nullable()();
   BoolColumn get isRetryable => boolean().withDefault(const Constant(true))();
   TextColumn get idempotencyKey => text()();
+  TextColumn get dependsOnOperationId => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

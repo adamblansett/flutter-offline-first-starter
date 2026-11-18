@@ -5,7 +5,11 @@ import 'dart:io';
 import 'package:flutter_offline_first_starter/core/errors/failures.dart';
 import 'package:flutter_offline_first_starter/core/logging/app_logger.dart';
 import 'package:flutter_offline_first_starter/core/network/api_client.dart';
+import 'package:flutter_offline_first_starter/core/network/tls_security_policy.dart';
+import 'package:flutter_offline_first_starter/core/network/token_refresh_interceptor.dart';
 import 'package:flutter_offline_first_starter/features/tasks/infrastructure/dto/task_dto.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/batch_sync.dart';
+import 'package:flutter_offline_first_starter/sync/domain/models/delta_sync.dart';
 import 'package:http/http.dart' as http;
 
 /// Production HTTP implementation of [RemoteApiClient].
@@ -15,6 +19,8 @@ import 'package:http/http.dart' as http;
 /// - Request timeout guarantees.
 /// - Idempotency key transmission via HTTP headers.
 /// - Safe error mapping and credential redaction.
+/// - Automatic OAuth2 token refresh interceptor.
+/// - Bulk batch synchronization and cursor-based delta pull.
 class HttpRemoteApiClient implements RemoteApiClient {
   HttpRemoteApiClient({
     required this.baseUrl,
@@ -22,6 +28,8 @@ class HttpRemoteApiClient implements RemoteApiClient {
     this.timeout = const Duration(seconds: 15),
     this.logger,
     this.authTokenProvider,
+    this.tokenManager,
+    this.tlsPolicy,
   }) : _client = client ?? http.Client() {
     _validateBaseUrl(baseUrl);
   }
@@ -31,6 +39,8 @@ class HttpRemoteApiClient implements RemoteApiClient {
   final Duration timeout;
   final AppLogger? logger;
   final Future<String?> Function()? authTokenProvider;
+  final OAuth2TokenManager? tokenManager;
+  final TlsSecurityPolicy? tlsPolicy;
 
   /// Security invariant: Enforces HTTPS unless connecting to local development hosts.
   static void _validateBaseUrl(String url) {
@@ -75,7 +85,12 @@ class HttpRemoteApiClient implements RemoteApiClient {
       headers['Idempotency-Key'] = idempotencyKey;
     }
 
-    if (authTokenProvider != null) {
+    if (tokenManager != null) {
+      final token = await tokenManager!.getAccessToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    } else if (authTokenProvider != null) {
       final token = await authTokenProvider!();
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
@@ -101,13 +116,13 @@ class HttpRemoteApiClient implements RemoteApiClient {
   @override
   Future<TaskDto> createTask(TaskDto dto, {String? idempotencyKey}) async {
     final uri = _buildUri('/tasks');
-    final headers = await _buildHeaders(idempotencyKey: idempotencyKey);
     final body = jsonEncode(dto.toJson());
 
     logger?.debug('POST $uri (idempotencyKey: $idempotencyKey)');
 
-    final response = await _executeRequest(
-      () => _client.post(uri, headers: headers, body: body),
+    final response = await _sendRequest(
+      (headers) => _client.post(uri, headers: headers, body: body),
+      idempotencyKey: idempotencyKey,
     );
 
     return _handleResponse(
@@ -119,13 +134,13 @@ class HttpRemoteApiClient implements RemoteApiClient {
   @override
   Future<TaskDto> updateTask(TaskDto dto, {String? idempotencyKey}) async {
     final uri = _buildUri('/tasks/${dto.id}');
-    final headers = await _buildHeaders(idempotencyKey: idempotencyKey);
     final body = jsonEncode(dto.toJson());
 
     logger?.debug('PUT $uri (idempotencyKey: $idempotencyKey)');
 
-    final response = await _executeRequest(
-      () => _client.put(uri, headers: headers, body: body),
+    final response = await _sendRequest(
+      (headers) => _client.put(uri, headers: headers, body: body),
+      idempotencyKey: idempotencyKey,
     );
 
     return _handleResponse(
@@ -145,12 +160,12 @@ class HttpRemoteApiClient implements RemoteApiClient {
         ? {'revision': expectedRevision.toString()}
         : null;
     final uri = _buildUri('/tasks/$id', queryParams);
-    final headers = await _buildHeaders(idempotencyKey: idempotencyKey);
 
     logger?.debug('DELETE $uri (idempotencyKey: $idempotencyKey)');
 
-    final response = await _executeRequest(
-      () => _client.delete(uri, headers: headers),
+    final response = await _sendRequest(
+      (headers) => _client.delete(uri, headers: headers),
+      idempotencyKey: idempotencyKey,
     );
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -173,10 +188,9 @@ class HttpRemoteApiClient implements RemoteApiClient {
         ? {'since': since.toIso8601String()}
         : null;
     final uri = _buildUri('/tasks', queryParams);
-    final headers = await _buildHeaders();
 
-    final response = await _executeRequest(
-      () => _client.get(uri, headers: headers),
+    final response = await _sendRequest(
+      (headers) => _client.get(uri, headers: headers),
     );
 
     return _handleResponse(response, (dynamic json) {
@@ -201,10 +215,9 @@ class HttpRemoteApiClient implements RemoteApiClient {
   @override
   Future<TaskDto> getTask(String id) async {
     final uri = _buildUri('/tasks/$id');
-    final headers = await _buildHeaders();
 
-    final response = await _executeRequest(
-      () => _client.get(uri, headers: headers),
+    final response = await _sendRequest(
+      (headers) => _client.get(uri, headers: headers),
     );
 
     return _handleResponse(
@@ -214,11 +227,66 @@ class HttpRemoteApiClient implements RemoteApiClient {
     );
   }
 
-  Future<http.Response> _executeRequest(
-    Future<http.Response> Function() action,
-  ) async {
+  @override
+  Future<BatchSyncResponse> syncBatch(BatchSyncRequest request) async {
+    final uri = _buildUri('/sync/batch');
+    final body = jsonEncode(request.toJson());
+
+    logger?.debug(
+      'POST $uri (Batch ${request.batchId}, ${request.operations.length} ops)',
+    );
+
+    final response = await _sendRequest(
+      (headers) => _client.post(uri, headers: headers, body: body),
+      idempotencyKey: request.batchId,
+    );
+
+    return _handleResponse(
+      response,
+      (dynamic json) =>
+          BatchSyncResponse.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<DeltaSyncPage> fetchDelta({
+    required String collection,
+    String? cursor,
+    int limit = 50,
+  }) async {
+    final queryParams = <String, String>{
+      'collection': collection,
+      'limit': limit.toString(),
+      'cursor': ?cursor,
+    };
+    final uri = _buildUri('/sync/changes', queryParams);
+
+    final response = await _sendRequest(
+      (headers) => _client.get(uri, headers: headers),
+    );
+
+    return _handleResponse(
+      response,
+      (dynamic json) => DeltaSyncPage.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  Future<http.Response> _sendRequest(
+    Future<http.Response> Function(Map<String, String> headers) action, {
+    String? idempotencyKey,
+  }) async {
     try {
-      return await action().timeout(timeout);
+      var headers = await _buildHeaders(idempotencyKey: idempotencyKey);
+      var response = await action(headers).timeout(timeout);
+      if (response.statusCode == 401 && tokenManager != null) {
+        logger?.info(
+          'HttpRemoteApiClient: Received 401; attempting token refresh...',
+        );
+        await tokenManager!.refreshToken();
+        headers = await _buildHeaders(idempotencyKey: idempotencyKey);
+        response = await action(headers).timeout(timeout);
+      }
+      return response;
     } on TimeoutException {
       throw NetworkFailure(
         'Request to remote API timed out after ${timeout.inSeconds}s.',

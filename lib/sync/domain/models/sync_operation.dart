@@ -54,6 +54,7 @@ class SyncOperation {
     this.lastError,
     this.isRetryable = true,
     required this.idempotencyKey,
+    this.dependsOnOperationId,
   });
 
   /// Stable unique operation identifier (UUID).
@@ -98,6 +99,9 @@ class SyncOperation {
   /// Unique client idempotency key to prevent duplicate server executions.
   final String idempotencyKey;
 
+  /// Optional parent operation ID that must succeed before this operation can dispatch.
+  final String? dependsOnOperationId;
+
   bool get isEligibleForRetry =>
       status == SyncOperationStatus.pending ||
       (status == SyncOperationStatus.failed &&
@@ -119,6 +123,7 @@ class SyncOperation {
     String? lastError,
     bool? isRetryable,
     String? idempotencyKey,
+    String? dependsOnOperationId,
     bool clearNextRetryAt = false,
   }) {
     return SyncOperation(
@@ -136,6 +141,7 @@ class SyncOperation {
       lastError: lastError ?? this.lastError,
       isRetryable: isRetryable ?? this.isRetryable,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      dependsOnOperationId: dependsOnOperationId ?? this.dependsOnOperationId,
     );
   }
 
@@ -150,7 +156,8 @@ class SyncOperation {
           operationType == other.operationType &&
           status == other.status &&
           retryCount == other.retryCount &&
-          idempotencyKey == other.idempotencyKey;
+          idempotencyKey == other.idempotencyKey &&
+          dependsOnOperationId == other.dependsOnOperationId;
 
   @override
   int get hashCode => Object.hash(
@@ -161,6 +168,7 @@ class SyncOperation {
     status,
     retryCount,
     idempotencyKey,
+    dependsOnOperationId,
   );
 
   @override
