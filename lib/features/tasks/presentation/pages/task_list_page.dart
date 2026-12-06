@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_offline_first_starter/features/tasks/application/providers/task_providers.dart';
 import 'package:flutter_offline_first_starter/features/tasks/domain/entities/task.dart';
+import 'package:flutter_offline_first_starter/features/tasks/presentation/pages/conflict_resolution_page.dart';
 import 'package:flutter_offline_first_starter/features/tasks/presentation/widgets/conflict_inspector_dialog.dart';
 import 'package:flutter_offline_first_starter/features/tasks/presentation/widgets/simulation_controls_bar.dart';
 import 'package:flutter_offline_first_starter/features/tasks/presentation/widgets/sync_status_banner.dart';
@@ -26,6 +27,18 @@ class TaskListPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Offline-First Tasks'),
         actions: [
+          if (conflicts.isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.merge_type_rounded),
+              label: Text('Conflicts (${conflicts.length})'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ConflictResolutionPage(),
+                  ),
+                );
+              },
+            ),
           IconButton(
             tooltip: 'View Diagnostics',
             icon: const Icon(Icons.info_outline_rounded),
