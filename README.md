@@ -235,12 +235,16 @@ Production network access and test simulation are completely decoupled:
     - `shouldTimeout = true/false`
     - `failingEntityIds = {id1, id2}` (Simulates partial batch failure)
     - Configurable network latency simulation.
+- **Cloud Sync Adapters (`lib/core/network/adapters/`)**:
+  - **`FirebaseSyncAdapter`**: Production-ready Cloud Firestore REST API v1 adapter implementing `RemoteApiClient` over `package:http` (zero native SDK plugin dependencies). Supports typed Firestore document encoding/decoding, `If-Match` / `revision` optimistic concurrency with server-state 409 conflict hydration, `:runQuery` `updated_at` cursor delta pagination, `:commit` batch sync with per-item conflict isolation fallback, Bearer token refresh (`OAuth2TokenManager`), `x-goog-api-key`, and Firebase Emulator Suite local URLs.
+  - **`SupabaseSyncAdapter`**: Production-ready Supabase PostgREST v1 adapter implementing `RemoteApiClient` over `package:http`. Supports `apikey` + Bearer JWT auth headers, conditional `PATCH`/`DELETE` optimistic concurrency (`?id=eq.<id>&revision=eq.<rev>` + `If-Match`) with automatic conflict vs. not-found disambiguation, cursor-based delta pull, bulk upsert/delete batching, custom Postgres schemas, and local Supabase CLI URLs.
+  - See [**`docs/SYNC_ADAPTERS.md`**](docs/SYNC_ADAPTERS.md) for complete Riverpod wiring examples, Firestore Security Rules, and Supabase Postgres schema + Row Level Security (RLS) SQL migrations.
 - **Integrating a Production Backend**:
-  - Replace `fakeApiClientProvider` with `httpApiClientProvider` in the app's Riverpod provider overrides.
+  - Override `remoteApiClientProvider` in `ProviderScope` with `FirebaseSyncAdapter`, `SupabaseSyncAdapter`, or `HttpRemoteApiClient`.
   - Configure backend endpoints: `POST /tasks`, `PUT /tasks/{id}`, `DELETE /tasks/{id}`, `GET /tasks` (with optional `since` ISO timestamp query parameter).
   - Implement server-side idempotency cache matching `Idempotency-Key` headers to guarantee deduplication on network retries.
   - Return `HTTP 409 Conflict` with the authoritative server version and record payload when `client.remoteRevision < server.remoteRevision`.
-  - Provide an authentication token callback to `authTokenProvider` for JWT or OAuth2 bearer tokens.
+  - Provide an authentication token callback to `authTokenProvider` or an `OAuth2TokenManager` for JWT or OAuth2 bearer tokens.
 
 ---
 
@@ -382,9 +386,11 @@ Endpoints provided:
 
 ## Automated Verification & Test Suite
 
-The starter kit features a comprehensive automated test suite with **96 passing tests** across 23 test files:
+The starter kit features a comprehensive automated test suite with **130 passing tests** across 27 test files (verified in GitHub Actions CI with `flutter analyze`, `flutter test`, and `flutter build bundle --debug`):
 
-- **Unit Tests (91 tests)**:
+- **Unit Tests**:
+  - `test/unit/adapters/firebase_sync_adapter_test.dart` (17 tests): Cloud Firestore REST API v1 document serialization, HTTPS/emulator URL validation, CRUD + auth headers, 401 OAuth2 token refresh, 409 conflict hydration, error mapping, `:runQuery` cursor pagination, `:commit` batch sync with conflict isolation, and `SyncEngine` wiring.
+  - `test/unit/adapters/supabase_sync_adapter_test.dart` (15 tests): Supabase PostgREST v1 HTTPS/CLI URL validation, `apikey` + Bearer JWT + custom schema headers, 401 token refresh, conditional `PATCH`/`DELETE` optimistic concurrency (409 conflict vs. 404 disambiguation), error mapping, `updated_at` cursor pagination, bulk upsert/delete batching, and `SyncEngine` wiring.
   - `test/unit/database/database_test.dart` (6 tests): Drift schema initialization, CRUD operations, reactive query streams, transaction rollback on failure, orphaned in-flight recovery, and file-backed SQLite persistence across close and reopen.
   - `test/unit/database/schema_migration_test.dart` (2 tests): Drift schema v1 to v2 evolution, checkpoint table migration, and dependency column additions.
   - `test/unit/domain/backoff_strategy_test.dart` (5 tests): Exponential progression, jitter distribution, max delay caps, and retry limit validation.
@@ -407,9 +413,10 @@ The starter kit features a comprehensive automated test suite with **96 passing 
   - `test/unit/sync/outbox_pruner_test.dart` (2 tests): Outbox queue retention pruning and safe tombstone preservation.
   - `test/unit/sync/sync_telemetry_test.dart` (2 tests): Sync duration metrics, success/failure telemetry counters, and observer streams.
   - `test/unit/sync/sync_engine_test.dart` (9 tests): Single-flight locking, retry exhaustion limits, non-retryable 404 NotFoundFailure handling, 409 conflict routing, partial batch failures, crash recovery, and disposal cleanup.
-- **Widget Tests (4 tests)**:
+- **Widget Tests**:
+  - `test/widget/conflict_resolution_page_test.dart`: Side-by-side 409 diff viewer, Keep Local, Merge, and Accept Server resolution actions.
   - `test/widget/task_list_page_test.dart` (4 tests): Empty state rendering, local task creation dialog, delete flow, and manual sync button interaction.
-- **Integration Tests (1 test)**:
+- **Integration Tests**:
   - `test/integration/offline_sync_e2e_test.dart` (1 test): Full offline lifecycle (offline creation -> mutation -> reconnect -> sync -> remote acknowledgment -> remote delete).
 
 ---

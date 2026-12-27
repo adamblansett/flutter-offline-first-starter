@@ -5,6 +5,28 @@ All notable changes to the Flutter Offline-First Starter Kit will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- **Cloud Sync Adapters (`lib/core/network/adapters/`)**:
+  - `FirebaseSyncAdapter`: Production-ready Cloud Firestore REST API v1 implementation of `RemoteApiClient` with typed Firestore field encoding/decoding, `If-Match` / `revision` optimistic concurrency with server-state conflict hydration, `updated_at` cursor-based delta pull via `:runQuery`, atomic `:commit` batch sync with per-item conflict isolation fallback, Bearer token refresh via `OAuth2TokenManager`, `x-goog-api-key` support, and HTTPS enforcement with local emulator exemptions.
+  - `SupabaseSyncAdapter`: Production-ready Supabase PostgREST v1 implementation of `RemoteApiClient` with `apikey` + Bearer JWT auth headers, conditional `PATCH`/`DELETE` optimistic concurrency (`?id=eq.<id>&revision=eq.<rev>` + `If-Match`) with automatic conflict vs. not-found disambiguation, cursor-based delta pull with `limit + 1` lookahead pagination, bulk upsert / bulk delete batch sync with isolated update conflicts, custom Postgres schema support, and HTTPS enforcement with local Supabase CLI exemptions.
+  - Barrel export `lib/core/network/adapters/sync_adapters.dart`.
+- **Documentation & CI Build Verification**:
+  - Added [`docs/SYNC_ADAPTERS.md`](docs/SYNC_ADAPTERS.md) with Riverpod wiring guides, local emulator setup, Firestore Security Rules, and Supabase Postgres schema + Row Level Security (RLS) SQL migrations.
+  - Added `flutter build bundle --debug` compilation verification step to `.github/workflows/ci.yml`.
+- **Automated Verification**:
+  - Added dedicated adapter unit and `SyncEngine` integration tests in `test/unit/adapters/firebase_sync_adapter_test.dart` and `test/unit/adapters/supabase_sync_adapter_test.dart`.
+
+## [1.1.0] - 2026-12-06
+
+### Added
+- **Conflict Resolution UI**:
+  - Added `ConflictResolutionPage` side-by-side 409 diff viewer supporting Keep Local, Merge, and Accept Server workflows.
+  - Added `Conflicts (N)` AppBar badge in `TaskListPage` and widget tests in `test/widget/conflict_resolution_page_test.dart`.
+- **CI Pipeline**:
+  - Added GitHub Actions workflow (`.github/workflows/ci.yml`) running `flutter analyze` and `flutter test`.
+
 ## [1.0.0+1] - 2026-10-10
 
 ### Added
