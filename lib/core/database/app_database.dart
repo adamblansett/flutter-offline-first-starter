@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:flutter_offline_first_starter/core/database/connection/connection.dart';
 import 'package:flutter_offline_first_starter/core/database/tables/conflicts_table.dart';
 import 'package:flutter_offline_first_starter/core/database/tables/sync_checkpoints_table.dart';
@@ -27,7 +26,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   /// In-memory constructor for isolated, deterministic automated testing.
-  AppDatabase.inMemory() : super(NativeDatabase.memory());
+  AppDatabase.inMemory() : super(openInMemoryConnection());
 
   /// Custom connection constructor for migration and reopen tests.
   AppDatabase.forTesting(super.executor);

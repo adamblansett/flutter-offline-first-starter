@@ -2,7 +2,9 @@
 
 A production-quality, modular, and reusable architecture foundation for building Flutter applications that operate seamlessly without network connectivity.
 
-Built with **Flutter 3.47**, **Dart 3.13**, **Drift (SQLite)**, and **Riverpod**.
+Built with **Flutter 3.50**, **Dart 3.14**, **Drift (SQLite + Web/WASM)**, and **Riverpod**.
+
+> **Web/WASM Support (`v1.3.0+`):** `lib/core/database/connection/connection.dart` uses conditional platform exports (`connection_native.dart` on IO, `connection_web.dart` on JS/WASM). `flutter build web --release` compiles cleanly in CI with zero `drift/native.dart` imports in `lib/`. For runtime browser persistence, place `sqlite3.wasm` and `drift_worker.js` in `web/` (see [Drift Web setup](https://drift.simonbinder.eu/web/)).
 
 ---
 

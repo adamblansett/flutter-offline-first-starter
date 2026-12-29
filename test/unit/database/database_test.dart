@@ -206,5 +206,19 @@ void main() {
         }
       },
     );
+
+    test(
+      'AppDatabase.inMemory opens via conditional openInMemoryConnection()',
+      () async {
+        final memDb = AppDatabase.inMemory();
+        try {
+          expect(memDb.schemaVersion, 2);
+          final tasks = await memDb.taskDao.getAllTasks();
+          expect(tasks, isEmpty);
+        } finally {
+          await memDb.close();
+        }
+      },
+    );
   });
 }

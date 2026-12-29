@@ -5,6 +5,15 @@ All notable changes to the Flutter Offline-First Starter Kit will be documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-29
+
+### Added
+- **Drift Web/WASM Database Adapter (`lib/core/database/connection/`)**:
+  - Replaced the direct `package:drift/native.dart` import in `AppDatabase` with conditional platform exports (`connection.dart`, `connection_stub.dart`, `connection_native.dart`, `connection_web.dart`).
+  - Native platforms use `driftDatabase(name: name)` / `NativeDatabase.memory()`; Web platforms use `DriftWebOptions` (`sqlite3.wasm` + `drift_worker.js`) and `WasmDatabase.open(...)`.
+- **Web Build CI**:
+  - Added `flutter build web --release` to `.github/workflows/ci.yml` (WASM dry run passes cleanly).
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
