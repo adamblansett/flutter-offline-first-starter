@@ -34,3 +34,6 @@ jobs:
 
       - name: Verify Flutter build compilation
         run: flutter build bundle --debug
+
+      - name: Verify Flutter web release build
+        run: flutter build web --release
