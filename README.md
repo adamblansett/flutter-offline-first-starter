@@ -6,6 +6,9 @@ Built with **Flutter 3.50**, **Dart 3.14**, **Drift (SQLite + Web/WASM)**, and *
 
 > **Web/WASM Support (`v1.3.0+`):** `lib/core/database/connection/connection.dart` uses conditional platform exports (`connection_native.dart` on IO, `connection_web.dart` on JS/WASM). `flutter build web --release` compiles cleanly in CI with zero `drift/native.dart` imports in `lib/`. For runtime browser persistence, place `sqlite3.wasm` and `drift_worker.js` in `web/` (see [Drift Web setup](https://drift.simonbinder.eu/web/)).
 
+> **Important Starter Kit Disclaimer (Test Persistence & Sync Thoroughly):**
+> `flutter-offline-first-starter` is a reference starter template provided **"as is"**, without warranty of any kind, under the MIT License. Users are responsible for thoroughly testing offline data persistence, conflict resolution, authentication, encryption, and platform compliance in staging before production deployment.
+
 ---
 
 ## Table of Contents
